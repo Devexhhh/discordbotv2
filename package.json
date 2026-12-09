@@ -1,0 +1,23 @@
+{
+  "name": "guildgpt",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "lint": "turbo lint",
+    "typecheck": "turbo typecheck"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0",
+    "typescript": "~5.6.3"
+  },
+  "dependencies": {
+    "multer": "^2.4.0",
+    "pdf-parse": "^1.1.1"
+  }
+}

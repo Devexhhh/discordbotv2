@@ -1,0 +1,10 @@
+
+GuildGPT Developer Guide
+
+GuildGPT is an AI-powered Discord knowledge assistant.
+
+The backend uses Node.js, Express, TypeScript, PostgreSQL, and Prisma.
+
+Documents are split into chunks before they are embedded for semantic search.
+
+Discord members will eventually use the /ask command to retrieve answers from their server's uploaded documentation.
