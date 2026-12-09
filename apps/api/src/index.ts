@@ -166,6 +166,60 @@ app.post("/guilds/:guildId/ask", async (req, res) => {
 });
 
 
+app.post("/discord-guilds/:discordId/ask", async (req, res) => {
+    const discordId = req.params.discordId;
+    const question = req.body?.question;
+
+    if (typeof discordId !== "string" || !discordId.trim()) {
+        res.status(400).json({ error: "Invalid Discord guild ID." });
+        return;
+    }
+
+    if (
+        typeof question !== "string" ||
+        !question.trim() ||
+        question.length > 2000
+    ) {
+        res.status(400).json({
+            error: "Provide a question of 1–2000 characters.",
+        });
+        return;
+    }
+
+    try {
+        const guild = await prisma.guild.findUnique({
+            where: { discordId },
+            select: { id: true },
+        });
+
+        if (!guild) {
+            res.status(404).json({
+                error: "This Discord server is not registered with GuildGPT.",
+            });
+            return;
+        }
+
+        const result = await answerQuestion(
+            guild.id,
+            question.trim(),
+        );
+
+        res.json({
+            discordId,
+            question: question.trim(),
+            answer: result.answer,
+            sources: result.sources,
+        });
+    } catch (error) {
+        console.error("Discord RAG answer generation failed:", error);
+
+        res.status(500).json({
+            error: "Unable to generate an answer.",
+        });
+    }
+});
+
+
 app.post(
     "/guilds/:guildId/documents",
     upload.single("file"),
