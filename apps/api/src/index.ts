@@ -13,6 +13,8 @@ import {
     generateEmbedding,
     toVectorLiteral,
 } from "./embeddings.js";
+import { retrieveRelevantChunks } from "./retrieval.js";
+import { answerQuestion } from "./rag.js";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(currentDir, "../../..");
@@ -110,6 +112,59 @@ app.post("/guilds", async (req, res) => {
         res.status(500).json({ error: "Unable to create guild." });
     }
 });
+
+
+app.post("/guilds/:guildId/ask", async (req, res) => {
+    const guildId = req.params.guildId;
+    const question = req.body?.question;
+
+    if (typeof guildId !== "string") {
+        res.status(400).json({ error: "Invalid guild ID." });
+        return;
+    }
+
+    if (
+        typeof question !== "string" ||
+        !question.trim() ||
+        question.length > 2000
+    ) {
+        res.status(400).json({
+            error: "Provide a question of 1–2000 characters.",
+        });
+        return;
+    }
+
+    try {
+        const guild = await prisma.guild.findUnique({
+            where: { id: guildId },
+            select: { id: true },
+        });
+
+        if (!guild) {
+            res.status(404).json({ error: "Guild not found." });
+            return;
+        }
+
+        const result = await answerQuestion(
+            guildId,
+            question.trim(),
+        );
+
+        res.json({
+            guildId,
+            question: question.trim(),
+            answer: result.answer,
+            sources: result.sources,
+        });
+    } catch (error) {
+        console.error("RAG answer generation failed:", error);
+
+        res.status(500).json({
+            error: "Unable to generate an answer.",
+        });
+    }
+});
+
 
 app.post(
     "/guilds/:guildId/documents",
@@ -305,6 +360,7 @@ app.post("/guilds/:guildId/embeddings/reindex", async (req, res) => {
 });
 
 
+
 app.post("/guilds/:guildId/search", async (req, res) => {
     const guildId = req.params.guildId;
     const query = req.body?.query;
@@ -336,35 +392,13 @@ app.post("/guilds/:guildId/search", async (req, res) => {
             return;
         }
 
-        const embedding = await generateEmbedding(query);
-        const vector = toVectorLiteral(embedding);
-
-        const results = await prisma.$queryRaw<
-            Array<{
-                id: string;
-                content: string;
-                filename: string;
-                chunkIndex: number;
-                similarity: number;
-            }>
-        >`
-      SELECT
-        c.id,
-        c.content,
-        d.filename,
-        c."chunkIndex",
-        (1 - (c.embedding <=> ${vector}::vector))::float8 AS similarity
-      FROM "DocumentChunk" c
-      JOIN "Document" d ON d.id = c."documentId"
-      WHERE d."guildId" = ${guildId}
-        AND d.status = 'READY'
-        AND c.embedding IS NOT NULL
-      ORDER BY c.embedding <=> ${vector}::vector
-      LIMIT 5
-    `;
+        const results = await retrieveRelevantChunks(
+            guildId,
+            query.trim(),
+        );
 
         res.json({
-            query,
+            query: query.trim(),
             results,
         });
     } catch (error) {
@@ -375,6 +409,7 @@ app.post("/guilds/:guildId/search", async (req, res) => {
         });
     }
 });
+
 
 
 app.use(
