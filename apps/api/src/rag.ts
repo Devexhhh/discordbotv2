@@ -12,41 +12,52 @@ export interface RagResponse {
     }[];
 }
 
+const MIN_SIMILARITY = Number(
+    process.env.RAG_MIN_SIMILARITY ?? 0.53,
+);
+
+const INSUFFICIENT_INFORMATION =
+    "I couldn't find enough information in this server's uploaded documents to answer that question.";
+
 export async function answerQuestion(
     guildId: string,
     question: string,
 ): Promise<RagResponse> {
-    // 1. Retrieve relevant document chunks.
+    // 1. Retrieve the most relevant chunks.
     const chunks = await retrieveRelevantChunks(
         guildId,
         question,
         5,
     );
 
-    // 2. Handle cases where no documents are available.
-    if (chunks.length === 0) {
+    // 2. Keep only sufficiently relevant chunks.
+    const relevantChunks = chunks.filter(
+        (chunk) => chunk.similarity >= MIN_SIMILARITY,
+    );
+
+    // 3. If nothing is relevant, don't call the LLM.
+    if (relevantChunks.length === 0) {
         return {
-            answer:
-                "I couldn't find any relevant information in this server's uploaded documents.",
+            answer: INSUFFICIENT_INFORMATION,
             sources: [],
         };
     }
 
-    // 3. Prepare the context for the LLM.
-    const context = chunks
+    // 4. Construct context from relevant chunks.
+    const context = relevantChunks
         .map(
             (chunk, index) =>
                 `[Source ${index + 1}: ${chunk.filename}]\n${chunk.content}`,
         )
         .join("\n\n");
 
-    // 4. Generate an answer using the retrieved context.
+    // 5. Generate a grounded answer.
     const answer = await generateAnswer(question, context);
 
-    // 5. Return the answer and its sources.
+    // 6. Return the answer and supporting sources.
     return {
         answer,
-        sources: chunks.map((chunk) => ({
+        sources: relevantChunks.map((chunk) => ({
             documentId: chunk.id,
             filename: chunk.filename,
             chunkIndex: chunk.chunkIndex,
